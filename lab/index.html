@@ -115,9 +115,86 @@
       }
     }
   </style>
+
+  <style>
+    #login-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.85);
+      z-index: 9999;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      backdrop-filter: blur(5px);
+    }
+
+    #login-box {
+      background: white;
+      padding: 30px;
+      border-radius: 12px;
+      width: 350px;
+      text-align: center;
+      border-top: 5px solid #0056b3;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+    }
+
+    #student-id-input {
+      width: 80%;
+      padding: 12px;
+      border: 2px solid #ddd;
+      border-radius: 6px;
+      font-size: 16px;
+      margin-bottom: 15px;
+      outline: none;
+    }
+
+    #student-id-input:focus {
+      border-color: #0056b3;
+    }
+
+    #login-btn {
+      background: #0056b3;
+      color: white;
+      border: none;
+      padding: 12px 30px;
+      border-radius: 6px;
+      font-size: 16px;
+      cursor: pointer;
+      width: 90%;
+    }
+
+    #login-btn:hover {
+      background: #004494;
+    }
+
+    #logout-btn {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      z-index: 9998;
+      background: rgba(255, 255, 255, 0.9);
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      border: 1px solid #ccc;
+      color: #333;
+      cursor: pointer;
+    }
+  </style>
 </head>
 
 <body class="jp-ThemedContainer" data-notebook="lab">
+  <div id="login-overlay">
+    <div id="login-box">
+      <h2 style="margin-top:0;color:#333;">✈️ 欢迎登机</h2>
+      <p style="color:#666;">请输入您的<b>学号</b>以进入驾驶舱</p>
+      <input type="text" id="student-id-input" placeholder="例如: 2026001">
+      <button id="login-btn" onclick="handleLogin()">确认起飞</button>
+    </div>
+  </div>
   <div id="jupyterlite-loading-indicator" class="hidden">
     <div class="jupyterlite-loading-indicator-spinner"></div>
     <div class="jupyterlite-loading-indicator-text">Loading JupyterLite...</div>
@@ -127,38 +204,107 @@
       JupyterLite requires JavaScript to be enabled in your browser.
     </div>
   </noscript>
+
+
+
   <script>
-    window.difyChatbotConfig = {
+    // 🔴 配置区：请修改这里
+    const CONFIG = {
+      // 1. Dify 的 Token (在 Dify "访问 API" 页面获取)
       token: '5mhakJG9NrwpyRdp',
+      // 2. 您的域名地址 (带 https)
       baseUrl: 'http://101.42.37.45',
-      inputs: {
-        // You can define the inputs from the Start node here
-        // key is the variable name
-        // e.g.
-        // name: "NAME"
-      },
-      systemVariables: {
-        // user_id: 'YOU CAN DEFINE USER ID HERE',
-        // conversation_id: 'YOU CAN DEFINE CONVERSATION ID HERE, IT MUST BE A VALID UUID',
-      },
-      userVariables: {
-        // avatar_url: 'YOU CAN DEFINE USER AVATAR URL HERE',
-        // name: 'YOU CAN DEFINE USER NAME HERE',
-      },
-    }
-  </script>
-  <script src="http://101.42.37.45/embed.min.js" id="5mhakJG9NrwpyRdp" defer>
-  </script>
-  <style>
-    #dify-chatbot-bubble-button {
-      background-color: #1C64F2 !important;
+      // 3. 学号白名单 (测试阶段先填您自己的模拟号)
+      whitelist: ["2026001", "teacher_zhang", "test_01"]
+    };
+
+    function initDify(uid) {
+      if (document.getElementById('dify-chatbot-embed')) return;
+      window.difyChatbotConfig = {
+        token: CONFIG.token,
+        baseUrl: CONFIG.baseUrl,
+        inputs: { "student_id": uid } // 传给 Dify
+      };
+      var script = document.createElement('script');
+      script.src = CONFIG.baseUrl + "/embed.min.js";
+      script.defer = true;
+      script.id = "dify-chatbot-embed";
+      document.body.appendChild(script);
     }
 
-    #dify-chatbot-bubble-window {
-      width: 24rem !important;
-      height: 40rem !important;
+    function checkLogin() {
+      var sessionUser = sessionStorage.getItem('cauc_user');
+      if (sessionUser) {
+        document.getElementById('login-overlay').style.display = 'none';
+        showLogout(sessionUser);
+        initDify(sessionUser);
+      } else {
+        document.getElementById('login-overlay').style.display = 'flex';
+      }
     }
-  </style>
+
+    function handleLogin() {
+      var input = document.getElementById('student-id-input').value.trim();
+      if (CONFIG.whitelist.includes(input)) {
+        sessionStorage.setItem('cauc_user', input);
+        location.reload(); // 刷新以加载状态
+      } else {
+        alert("❌ 认证失败：学号不在白名单中");
+      }
+    }
+
+    // 🔴 这是一个异步函数，因为删除数据库需要时间
+    async function nuclearLogout() {
+      if (!confirm("⚠️ 确定要下课注销吗？\n\n这将执行【完全重置】：\n1. 清除所有聊天记录\n2. 关闭所有打开的代码文件\n3. 恢复界面到初始状态")) {
+        return;
+      }
+
+      // 1. 清除 Dify 和 登录态 (Session & Local Storage)
+      sessionStorage.clear();
+      localStorage.clear();
+
+      // 2. 清除 Cookie (防止有残留)
+      document.cookie.split(";").forEach(function (c) {
+        document.cookie = c.replace(/^ +/, "").replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
+      });
+
+      // 3. ☢️ 核心动作：删除 IndexedDB (这是 JupyterLite 存文件状态的地方)
+      // 注意：这会让 JupyterLite 恢复到刚安装时的样子（显示欢迎页，无打开文件）
+      try {
+        if (window.indexedDB && window.indexedDB.databases) {
+          const dbs = await window.indexedDB.databases();
+          for (const db of dbs) {
+            window.indexedDB.deleteDatabase(db.name);
+            console.log("已删除数据库:", db.name);
+          }
+        }
+      } catch (e) {
+        console.error("清除数据库失败:", e);
+      }
+
+      // 4. 给浏览器一点时间处理完再刷新
+      setTimeout(() => {
+        window.location.reload(true); // 强制从服务器重新加载
+      }, 200);
+    }
+
+    function showLogout(uid) {
+      var btn = document.createElement('div');
+      btn.id = 'logout-btn';
+      btn.innerHTML = `👤 ${uid} | <u style="cursor:pointer; font-weight:bold; color:red;">下课注销</u>`;
+
+      // 样式微调
+      btn.style.cssText = "position:fixed; top:10px; right:10px; z-index:9998; background:rgba(255,255,255,0.95); padding:6px 12px; border-radius:4px; font-size:12px; border:1px solid #999; color:#333; box-shadow: 0 2px 5px rgba(0,0,0,0.2);";
+
+      // 绑定上面的核弹函数
+      btn.onclick = nuclearLogout;
+
+      document.body.appendChild(btn);
+    }
+
+    checkLogin();
+  </script>
+
 </body>
 
 </html>
